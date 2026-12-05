@@ -10,6 +10,9 @@ import { createHash } from 'node:crypto'
 
 const MAX_LABEL = 24
 const MAX_DEPTH = 32
+// AxonHub's Responses path appends '-' and 16 hex digits to the trace for
+// prompt_cache_key, leaving 64 - 17 = 47 characters for the trace.
+const MAX_TRACE = 47
 // Header values must stay inside printable ASCII. Labels are restricted to the
 // same set so a localized agent preset can never make the fetch layer throw.
 const SAFE_LABEL = /[^A-Za-z0-9._-]+/gu
@@ -113,6 +116,6 @@ export function deriveIdentity({ sessionId, purpose, settings, getSession }) {
   return {
     kind,
     thread: settings.hashIds ? hashValue(thread) : thread,
-    trace: settings.hashIds ? hashValue(trace) : trace,
+    trace: settings.hashIds || trace.length > MAX_TRACE ? hashValue(trace) : trace,
   }
 }

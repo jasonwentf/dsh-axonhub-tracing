@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- 修复 AxonHub 的 Responses 路径可能因 `prompt_cache_key` 超过 64 字符而返回 HTTP 400 的问题。`AH-Trace-Id` 超过 47 字符时，改用整条追踪号的 16 位十六进制哈希；较短的追踪号、线程号和 `hashIds: true` 的行为均不变。
+
 ## 0.2.1
 
 - 重新发布版本。0.2.0 因 npm 账号邮箱变更被整体撤回，代码与 0.2.0 相同。

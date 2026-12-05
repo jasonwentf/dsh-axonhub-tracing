@@ -94,6 +94,17 @@ test('a matching provider receives all three headers', () => {
   assert.equal(headers.get('AH-Kind'), 'user')
 })
 
+test('a long trace is hashed in the request headers without changing the thread', () => {
+  const id = 'session-11111111-1111-4111-8111-111111111111'
+  const { stamp } = harness({}, [{ ...session, id, header: { ...session.header, id } }])
+  const headers = stamp({ provider: 'axonhubchatcompletion', model: 'm', sessionId: id, purpose: 'auto-review' })
+  const trace = headers.get('AH-Trace-Id')
+  assert.match(trace, /^[0-9a-f]{16}$/u)
+  assert.equal(`${trace}-0123456789abcdef`.length, 33)
+  assert.equal(headers.get('AH-Thread-Id'), `${id}#review`)
+  assert.equal(headers.get('AH-Kind'), 'approval')
+})
+
 test('a non-matching provider is left untouched', () => {
   const { stamp } = harness({}, [session])
   const headers = stamp({

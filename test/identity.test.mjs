@@ -219,3 +219,62 @@ test('a localized preset cannot put non ASCII into a header value', () => {
   assert.match(identity.trace, /^[\x20-\x7E]+$/u)
   assert.equal(identity.trace, `s1:cagent.${tag('c1')}:t1`)
 })
+
+const uuidSession = 'session-11111111-1111-4111-8111-111111111111'
+
+test('a UUID session keeps the 47-character turn 9 trace and hashes turn 10', () => {
+  const atTurn = (turn) => world([session(uuidSession, { log: [{ type: 'turn/start', data: { turn } }] })])
+  const trace9 = `${uuidSession}:t9`
+  const trace10 = `${uuidSession}:t10`
+  const options = { sessionId: uuidSession, settings: settings(), getSession: atTurn(10) }
+
+  assert.equal(trace9.length, 47)
+  assert.equal(trace10.length, 48)
+  assert.deepEqual(deriveIdentity({ ...options, getSession: atTurn(9) }), {
+    kind: 'user', thread: uuidSession, trace: trace9,
+  })
+  const tenth = deriveIdentity(options)
+  assert.deepEqual(tenth, { kind: 'user', thread: uuidSession, trace: hashValue(trace10) })
+  assert.deepEqual(deriveIdentity(options), tenth)
+  assert.equal(deriveIdentity({ ...options, purpose: 'compaction' }).trace, tenth.trace)
+  assert.deepEqual(deriveIdentity({ ...options, settings: settings({ hashIds: true }) }), {
+    kind: 'user', thread: hashValue(uuidSession), trace: hashValue(trace10),
+  })
+})
+
+for (const [purpose, suffix, kind, length] of [
+  ['session-title', 'title', 'title', 50],
+  ['auto-review', 'review', 'approval', 51],
+]) {
+  test(`a ${length}-character ${kind} trace hashes without changing its separate thread`, () => {
+    const getSession = world([session(uuidSession)])
+    const rawTrace = `${uuidSession}:${suffix}`
+    assert.equal(rawTrace.length, length)
+    assert.deepEqual(deriveIdentity({ sessionId: uuidSession, purpose, settings: settings(), getSession }), {
+      kind, thread: `${uuidSession}#${suffix}`, trace: hashValue(rawTrace),
+    })
+  })
+}
+
+for (const [preset, label, length] of [
+  ['delegate', 'delegate', 66],
+  ['abcdefghijklmnopqrstuvwxyz', 'abcdefghijklmnopqrstuvwx', 82],
+]) {
+  test(`an overlong subagent trace (${length} characters) hashes without changing either thread mode`, () => {
+    const childId = 'session-22222222-2222-4222-8222-222222222222'
+    const child = session(childId, {
+      header: { origin: 'subagent', parentSession: uuidSession, agentPreset: preset },
+      log: [{ type: 'turn/start', data: { turn: 1 } }],
+    })
+    const getSession = world([session(uuidSession), child])
+    const rawTrace = `${uuidSession}:c${label}.${tag(childId)}:t1`
+    assert.equal(rawTrace.length, length)
+    const options = { sessionId: childId, getSession }
+    assert.deepEqual(deriveIdentity({ ...options, settings: settings() }), {
+      kind: 'subagent', thread: childId, trace: hashValue(rawTrace),
+    })
+    assert.deepEqual(deriveIdentity({ ...options, settings: settings({ subagentThread: 'parent' }) }), {
+      kind: 'subagent', thread: uuidSession, trace: hashValue(rawTrace),
+    })
+  })
+}
