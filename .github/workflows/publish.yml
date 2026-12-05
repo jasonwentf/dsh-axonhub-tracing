@@ -14,9 +14,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
       - run: npm test
       - id: check
         run: |
@@ -26,5 +28,11 @@ jobs:
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
-      - if: steps.check.outputs.exists == 'false'
+      - id: npm-publish
+        if: steps.check.outputs.exists == 'false'
         run: npm publish --provenance --access public
+      - if: failure() && steps.npm-publish.outcome == 'failure'
+        run: |
+          if grep -Fq 'Failed token exchange request' "$HOME"/.npm/_logs/*-debug-*.log 2>/dev/null; then
+            printf '%s\n' '::error::npm rejected the OIDC exchange. Check the npm Trusted Publisher owner, repository, workflow filename, and direct publish permission.'
+          fi
